@@ -8,6 +8,9 @@ Notable changes to ToMATo are recorded here.
 - Scan upper neighbors without allocating filtered lists and defer creation of
   merge records. Large floating-point inputs use packed density keys with
   exact ordering when prefixes collide.
+- Reuse the radius-query buffer and build proximity-graph adjacency lists in
+  bulk. Large low-dimensional Float64 radius graphs can use a dual-tree
+  search with fallback to the point queries near the radius cutoff.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua

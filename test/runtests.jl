@@ -1,4 +1,5 @@
 using Test
+using Random
 using ToMATo
 using Aqua
 using MetricSpaces.Datasets
@@ -71,6 +72,41 @@ Aqua.test_all(ToMATo)
         @test n0 >= n1 >= n2 >= n3 >= nInf
         # And the extremes should differ on this dataset
         @test n0 > nInf
+    end
+end
+
+@testset "Proximity graph radius and truncation" begin
+    function reference_graph(X, radius; cap, minimum, fallback=3)
+        tree = ToMATo.BallTree(X)
+        graph = SimpleGraph(length(X))
+        for (v, point) in enumerate(X)
+            selected = ToMATo.inrange(tree, point, radius, true)
+            if length(selected) < minimum + 1
+                selected, _ = ToMATo.knn(tree, point, fallback + 1, true, x -> false)
+            end
+            for w in Iterators.take(selected, cap)
+                v == w || add_edge!(graph, v, w)
+            end
+        end
+        return graph
+    end
+
+    rng = MersenneTwister(177632)
+    for T in (Float32, Float64)
+        data = rand(rng, T, 2, 1600)
+        data[:, 1] .= 0
+        data[:, 2] .= T[0, 0.125]
+        data[:, 3] .= 0
+        X = EuclideanSpace(data)
+        radius = T(0.125)
+        for r in (zero(T), prevfloat(radius), radius, nextfloat(radius), T(0.014))
+            @test proximity_graph(X, r; max_k_ball=length(X), min_k_ball=0) ==
+                reference_graph(X, r; cap=length(X), minimum=0)
+        end
+        for (r, cap, minimum) in ((T(0.7), 5, 1), (T(0.003), 2, 2), (radius, 10, 4))
+            @test proximity_graph(X, r; max_k_ball=cap, min_k_ball=minimum) ==
+                reference_graph(X, r; cap, minimum)
+        end
     end
 end
 
