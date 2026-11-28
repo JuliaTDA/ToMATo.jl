@@ -35,90 +35,118 @@ function tomato(
     max_cluster_height::Real=0
     )
     n = length(X)
-    # Roots record the negative component size. Other entries are parent IDs.
-    parent = fill(-1, n)
-    peaks = collect(1:n)
-    modes = Int[]
-    saddles = zeros(Int, n)
+    length(ds) == n || throw(DimensionMismatch("one density is required per point"))
+    index_type = n <= typemax(Int32) ? Int32 : Int
+    finite_cutoff = (eltype(ds) === Float32 || eltype(ds) === Float64) &&
+        τ isa Union{Float32,Float64,Int} && isfinite(τ) && τ >= 0 && all(isfinite, ds)
+    order = _tomato_density_order(ds)
+    unmerged = finite_cutoff && _tomato_merges_impossible(ds, order, τ)
+    return _tomato_sweep(g, ds, order, τ, max_cluster_height, index_type, unmerged, finite_cutoff)
+end
 
-    for i in _tomato_density_order(ds)
+function _tomato_merges_impossible(ds, order, τ)
+    (iszero(τ) || isempty(order)) && return true
+    higher = ds[first(order)]
+    for i in 2:length(order)
+        lower = ds[order[i]]
+        higher > lower && higher < lower + τ && return false
+        higher = lower
+    end
+    return true
+end
+
+function _tomato_sweep(g, ds, order, τ, max_cluster_height, ::Type{I}, unmerged, finite_cutoff) where {I}
+    # Each vertex keeps its original basin. Only basins participate in unions.
+    basins = Vector{I}(undef, length(ds))
+    parent = I[]
+    peaks = Int[]
+    saddles = Int[]
+    for i in order
         adjacent = neighbors(g, i)
         density = ds[i]
         anchor = 0
+        tallest = density
         for j in adjacent
             grade = ds[j]
-            if grade > density && (iszero(anchor) || isless(ds[anchor], grade))
+            if grade > density && (iszero(anchor) || isless(tallest, grade))
                 anchor = j
+                tallest = grade
             end
         end
         if iszero(anchor)
-            push!(modes, i)
+            push!(peaks, i)
+            basin = I(length(peaks))
+            basins[i] = basin
+            unmerged || push!(parent, basin)
+            push!(saddles, 0)
             continue
         end
 
-        component = _tomato_root!(parent, anchor)
-        parent[i] = component
-        parent[component] -= 1
+        basin = basins[anchor]
+        basins[i] = basin
+        unmerged && continue
+        cutoff = finite_cutoff ? density + τ : nothing
+        if finite_cutoff && cutoff <= density
+            continue
+        end
+        component = _tomato_basin_root!(parent, basin)
+        anchor_above_cutoff = finite_cutoff && tallest >= cutoff
         for j in adjacent
-            j != anchor && ds[j] > density || continue
-            other = _tomato_root!(parent, j)
+            j != anchor || continue
+            grade = ds[j]
+            grade > density || continue
+            # Peak heights can only increase after a union. Two upper
+            # neighbors already at or above the cutoff cannot merge here.
+            anchor_above_cutoff && grade >= cutoff && continue
+            other_basin = basins[j]
+            parent[other_basin] == component && continue
+            other = _tomato_basin_root!(parent, other_basin)
             component == other && continue
-            a, b = peaks[component], peaks[other]
-            min(ds[a], ds[b]) < density + τ || continue
-
-            survivor, absorbed = ds[a] > ds[b] ? (a, b) : (b, a)
+            a, b = ds[peaks[component]], ds[peaks[other]]
+            min(a, b) < (finite_cutoff ? cutoff : density + τ) || continue
+            survivor, absorbed = a > b ? (component, other) : (other, component)
             saddles[absorbed] = i
-
-            # Union by size without changing which peak labels the union.
-            if parent[component] > parent[other]
-                component, other = other, component
-            end
-            parent[component] += parent[other]
-            parent[other] = component
-            peaks[component] = survivor
+            parent[absorbed] = survivor
+            component = survivor
         end
     end
 
-    births_and_deaths = sizehint!(Dict{Int, Vector{<:Real}}(), length(modes))
-    for peak in modes
+    births_and_deaths = sizehint!(Dict{Int,Vector{<:Real}}(), length(peaks))
+    for (basin, peak) in enumerate(peaks)
         interval = [ds[peak], Inf]
-        saddle = saddles[peak]
+        saddle = saddles[basin]
         iszero(saddle) || (interval[2] = ds[saddle])
         births_and_deaths[peak] = interval
     end
 
-    clusters = Vector{Int}(undef, n)
-    surviving_peaks = empty!(modes)
+    clusters = Vector{Int}(undef, length(ds))
+    surviving = I[]
     labels = fill!(saddles, 0)
-    for i in 1:n
-        peak = peaks[_tomato_root!(parent, i)]
-        clusters[i] = peak
-        if iszero(labels[peak])
-            push!(surviving_peaks, peak)
-            labels[peak] = -1
+    @inbounds for i in eachindex(clusters)
+        basin = unmerged ? basins[i] : _tomato_basin_root!(parent, basins[i])
+        clusters[i] = basin
+        if iszero(labels[basin])
+            push!(surviving, basin)
+            labels[basin] = -1
         end
     end
-    sort!(surviving_peaks; by=i -> ds[i], rev=true)
-    for (label, peak) in enumerate(surviving_peaks)
-        labels[peak] = ds[peak] < max_cluster_height ? 0 : label
+    sort!(surviving; by=b -> ds[peaks[b]], rev=true)
+    for (label, basin) in enumerate(surviving)
+        labels[basin] = ds[peaks[basin]] < max_cluster_height ? 0 : label
     end
-    for i in eachindex(clusters)
+    @inbounds for i in eachindex(clusters)
         clusters[i] = labels[clusters[i]]
     end
 
     return clusters, births_and_deaths
 end
 
-@inline function _tomato_root!(parent, i)
-    ancestor = parent[i]
-    while ancestor > 0
-        grandparent = parent[ancestor]
-        grandparent < 0 && return ancestor
-        parent[i] = grandparent
-        i = grandparent
-        ancestor = parent[i]
+@inline function _tomato_basin_root!(parent, basin)
+    @inbounds while parent[basin] != basin
+        parent[basin] = parent[parent[basin]]
+        basin = parent[basin]
     end
-    return i
+    return basin
 end
 
 _tomato_density_order(ds) = sortperm(ds; rev=true)

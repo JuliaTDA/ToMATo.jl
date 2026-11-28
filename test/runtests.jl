@@ -191,3 +191,29 @@ end
     @test tomato(X, g, ds, 7) ==
         (fill(1, 7), Dict(1 => [5.0, 1.0], 2 => [7.0, 1.0], 3 => [7.0, Inf]))
 end
+
+@testset "Finite cuts preserve neighbor order at a three-way saddle" begin
+    X = EuclideanSpace(reshape(collect(1.0:6), 1, 6))
+    g = SimpleGraph(6)
+    for (i, j) in ((1, 3), (2, 3), (2, 6), (3, 4), (4, 5))
+        add_edge!(g, i, j)
+    end
+    ds = [65.0, 21.0, 17.0, 55.0, 91.0, 89.0]
+    @test tomato(X, g, ds, 0.5) ==
+        ([3, 2, 3, 1, 1, 2], Dict(1 => [65.0, Inf], 5 => [91.0, Inf], 6 => [89.0, Inf]))
+    @test tomato(X, g, ds, 48.0)[1] == [3, 2, 3, 1, 1, 2]
+    @test tomato(X, g, ds, 48.5) ==
+        ([2, 2, 2, 1, 1, 2], Dict(1 => [65.0, 17.0], 5 => [91.0, Inf], 6 => [89.0, Inf]))
+end
+
+@testset "Finite cuts with mixed floating-point precisions" begin
+    X = EuclideanSpace(reshape(collect(1.0:4), 1, 4))
+    g = SimpleGraph(4)
+    add_edge!(g, 2, 3)
+    add_edge!(g, 2, 4)
+    lower = 2.0^24
+    density = Union{Float32,Float64}[Float32(lower), lower, lower + 0.5, lower + 4.0]
+    clusters, diagram = tomato(X, g, density, 1)
+    @test clusters == [2, 1, 1, 1]
+    @test diagram[3] == [lower + 0.5, lower]
+end

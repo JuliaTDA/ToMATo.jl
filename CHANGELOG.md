@@ -15,6 +15,8 @@ Notable changes to ToMATo are recorded here.
   grid for large two- and three-dimensional radius graphs.
 - Compute a radius graph and Euclidean k-nearest-neighbor densities together
   with `proximity_graph_and_density`, reusing the radius neighbors.
+- Run prominence merges on the original basins and skip the union pass
+  when the cutoff is too small to merge any peaks.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua
