@@ -10,6 +10,7 @@ Imagine two hills connected by a saddle. As a water level moves down from the su
 | Decide which points can meet | [`proximity_graph`](@ref) | An undirected graph on point IDs |
 | Share a radius search with density estimation | [`proximity_graph_and_density`](@ref) | An uncapped radius graph and Euclidean k-nearest-neighbor densities |
 | Merge modes below a prominence threshold | [`tomato`](@ref) | Point labels and a peak birth/death dictionary |
+| Reuse the same graph across many thresholds | [`prepare_tomato`](@ref) | Prepared basins and saddle contacts |
 
 Start with the [worked tutorial](tutorial.md), then read [parameters and interpretation](parameters.md). The [API reference](api.md) retains source docstrings; the guides clarify implementation details that matter when interpreting results.
 

@@ -55,6 +55,19 @@ function _tomato_merges_impossible(ds, order, τ)
     return true
 end
 
+@inline function _tomato_anchor(adjacent, ds, density)
+    anchor = 0
+    tallest = density
+    for j in adjacent
+        grade = ds[j]
+        if grade > density && (iszero(anchor) || isless(tallest, grade))
+            anchor = j
+            tallest = grade
+        end
+    end
+    return anchor, tallest
+end
+
 function _tomato_sweep(g, ds, order, τ, max_cluster_height, ::Type{I}, unmerged, finite_cutoff) where {I}
     # Each vertex keeps its original basin. Only basins participate in unions.
     basins = Vector{I}(undef, length(ds))
@@ -64,15 +77,7 @@ function _tomato_sweep(g, ds, order, τ, max_cluster_height, ::Type{I}, unmerged
     for i in order
         adjacent = neighbors(g, i)
         density = ds[i]
-        anchor = 0
-        tallest = density
-        for j in adjacent
-            grade = ds[j]
-            if grade > density && (iszero(anchor) || isless(tallest, grade))
-                anchor = j
-                tallest = grade
-            end
-        end
+        anchor, tallest = _tomato_anchor(adjacent, ds, density)
         if iszero(anchor)
             push!(peaks, i)
             basin = I(length(peaks))

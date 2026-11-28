@@ -73,6 +73,24 @@ The test is `min(peak₁, peak₂) < current_density + τ`; equality does not me
 
 `max_cluster_height=0` is the default. A surviving cluster with peak density **strictly less** than the floor receives label `0`; all such clusters share it. Arbitrary negative scores can therefore become background at the default floor. The floor changes labels after merging without rewriting birth/death entries.
 
+## Reusing the graph for several cuts
+
+Prepare a graph and its finite Float32 or Float64 densities once when
+exploring several cutoffs. Prepared queries accept Int, Float32 and
+Float64 cutoffs and follow the same rule as a single `tomato` call.
+The prepared result owns its basin and density data.
+
+```julia
+prepared = prepare_tomato(graph, densities)
+labels, diagram = tomato(prepared, 0.1)
+
+labels = tomato_labels(prepared, 0.2)
+tomato_labels!(labels, prepared, 0.3)
+```
+
+Use `tomato` for peak birth and death records. Use `tomato_labels!` with
+the same label vector for successive partition queries.
+
 ## Plateaus and other edge cases
 
 Only **strictly higher** density neighbours count as upper neighbours. Equal-density neighbours do not automatically join. A constant-density connected graph can produce one mode per point even at `τ=Inf`. Duplicates, symmetric datasets and rounded scores can expose this behavior.

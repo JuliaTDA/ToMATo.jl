@@ -16,4 +16,7 @@ export proximity_graph
 include("tomato algorithm.jl")
 export tomato
 
+include("prepared.jl")
+export prepare_tomato, tomato_labels, tomato_labels!
+
 end # module ToMATo

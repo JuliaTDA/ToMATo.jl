@@ -217,3 +217,29 @@ end
     @test clusters == [2, 1, 1, 1]
     @test diagram[3] == [lower + 0.5, lower]
 end
+
+@testset "Prepared prominence cuts" begin
+    X = EuclideanSpace(reshape(collect(1.0:6), 1, 6))
+    g = SimpleGraph(6)
+    for (i, j) in ((1, 3), (2, 3), (2, 6), (3, 4), (4, 5))
+        add_edge!(g, i, j)
+    end
+    for ds in ([65., 21., 17., 55., 91., 89.], Float32[2, -0.0, -1, 0.0, 2, 2])
+        prepared = prepare_tomato(g, ds)
+        for τ in (Inf, 48.5, 0, 48, 2f0), height in (0, 66)
+            expected = tomato(X, g, ds, τ; max_cluster_height=height)
+            @test isequal(tomato(prepared, τ; max_cluster_height=height), expected)
+            @test tomato_labels(prepared, τ; max_cluster_height=height) == first(expected)
+            buffer = Vector{Int32}(undef, length(ds))
+            @test tomato_labels!(buffer, prepared, τ; max_cluster_height=height) === buffer
+            @test buffer == first(expected)
+        end
+        expected = tomato(prepared, 48.5)
+        fill!(ds, -1)
+        @test tomato(prepared, 48.5) == expected
+    end
+    empty = prepare_tomato(SimpleGraph(0), Float64[])
+    @test isempty(tomato_labels(empty)) && isempty(last(tomato(empty)))
+    @test_throws ArgumentError prepare_tomato(g, fill(Inf, 6))
+    @test_throws DimensionMismatch prepare_tomato(g, Float64[])
+end

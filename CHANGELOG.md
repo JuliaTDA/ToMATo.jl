@@ -17,6 +17,8 @@ Notable changes to ToMATo are recorded here.
   with `proximity_graph_and_density`, reusing the radius neighbors.
 - Run prominence merges on the original basins and skip the union pass
   when the cutoff is too small to merge any peaks.
+- Prepare basin contacts once for repeated prominence cuts. Return compact
+  point labels or reuse a caller-owned label vector for repeated queries.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua
