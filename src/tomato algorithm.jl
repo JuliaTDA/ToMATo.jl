@@ -35,56 +35,140 @@ function tomato(
     max_cluster_height::Real=0
     )
     n = length(X)
-    parent = collect(1:n)
-    sizes = ones(Int, n)
+    # Roots record the negative component size. Other entries are parent IDs.
+    parent = fill(-1, n)
     peaks = collect(1:n)
-    births_and_deaths = Dict{Int, Vector{<:Real}}()
+    modes = Int[]
+    saddles = zeros(Int, n)
 
-    for i in sortperm(ds; rev=true)
+    for i in _tomato_density_order(ds)
         adjacent = neighbors(g, i)
-        higher = filter(j -> ds[j] > ds[i], adjacent)
-        if isempty(higher)
-            births_and_deaths[i] = [ds[i], Inf]
+        density = ds[i]
+        anchor = 0
+        for j in adjacent
+            grade = ds[j]
+            if grade > density && (iszero(anchor) || isless(ds[anchor], grade))
+                anchor = j
+            end
+        end
+        if iszero(anchor)
+            push!(modes, i)
             continue
         end
 
-        anchor = argmax(j -> ds[j], higher)
         component = _tomato_root!(parent, anchor)
         parent[i] = component
-        sizes[component] += 1
-        for j in higher
+        parent[component] -= 1
+        for j in adjacent
+            j != anchor && ds[j] > density || continue
             other = _tomato_root!(parent, j)
             component == other && continue
             a, b = peaks[component], peaks[other]
-            min(ds[a], ds[b]) < ds[i] + τ || continue
+            min(ds[a], ds[b]) < density + τ || continue
 
             survivor, absorbed = ds[a] > ds[b] ? (a, b) : (b, a)
-            births_and_deaths[absorbed][2] = ds[i]
+            saddles[absorbed] = i
 
             # Union by size without changing which peak labels the union.
-            if sizes[component] < sizes[other]
+            if parent[component] > parent[other]
                 component, other = other, component
             end
+            parent[component] += parent[other]
             parent[other] = component
-            sizes[component] += sizes[other]
             peaks[component] = survivor
         end
     end
 
-    point_peaks = [peaks[_tomato_root!(parent, i)] for i in 1:n]
-    surviving_peaks = sort!(unique(point_peaks); by=i -> ds[i], rev=true)
-    labels = zeros(Int, n)
-    for (label, peak) in enumerate(surviving_peaks)
-        ds[peak] < max_cluster_height || (labels[peak] = label)
+    births_and_deaths = sizehint!(Dict{Int, Vector{<:Real}}(), length(modes))
+    for peak in modes
+        interval = [ds[peak], Inf]
+        saddle = saddles[peak]
+        iszero(saddle) || (interval[2] = ds[saddle])
+        births_and_deaths[peak] = interval
     end
 
-    return labels[point_peaks], births_and_deaths
+    clusters = Vector{Int}(undef, n)
+    surviving_peaks = empty!(modes)
+    labels = fill!(saddles, 0)
+    for i in 1:n
+        peak = peaks[_tomato_root!(parent, i)]
+        clusters[i] = peak
+        if iszero(labels[peak])
+            push!(surviving_peaks, peak)
+            labels[peak] = -1
+        end
+    end
+    sort!(surviving_peaks; by=i -> ds[i], rev=true)
+    for (label, peak) in enumerate(surviving_peaks)
+        labels[peak] = ds[peak] < max_cluster_height ? 0 : label
+    end
+    for i in eachindex(clusters)
+        clusters[i] = labels[clusters[i]]
+    end
+
+    return clusters, births_and_deaths
 end
 
-function _tomato_root!(parent, i)
-    while i != parent[i]
-        parent[i] = parent[parent[i]]
-        i = parent[i]
+@inline function _tomato_root!(parent, i)
+    ancestor = parent[i]
+    while ancestor > 0
+        grandparent = parent[ancestor]
+        grandparent < 0 && return ancestor
+        parent[i] = grandparent
+        i = grandparent
+        ancestor = parent[i]
     end
     return i
+end
+
+_tomato_density_order(ds) = sortperm(ds; rev=true)
+
+@inline function _tomato_float_key(value)
+    word = reinterpret(UInt64, Float64(value))
+    signbit = UInt64(1) << 63
+    return iszero(word & signbit) ? word ⊻ signbit : ~word
+end
+
+function _tomato_density_order(ds::Vector{<:Union{Float32,Float64}})
+    n = length(ds)
+    Sys.WORD_SIZE == 64 && 1024 <= n <= typemax(UInt32) || return sortperm(ds; rev=true)
+    lo, hi = extrema(ds)
+    isfinite(lo) && isfinite(hi) || return sortperm(ds; rev=true)
+    lo_key, hi_key = _tomato_float_key(lo), _tomato_float_key(hi)
+    id_bits = 64 - leading_zeros(UInt64(n - 1))
+    shift = max(0, id_bits - leading_zeros(hi_key - lo_key))
+    id_mask = (UInt64(1) << id_bits) - 1
+    words = Vector{UInt64}(undef, n)
+    @inbounds for i in eachindex(ds)
+        grade = ((hi_key - _tomato_float_key(ds[i])) >>> shift) << id_bits
+        words[i] = grade | UInt64(i - 1)
+    end
+    sort!(words)
+
+    # Equal prefixes start in vertex order. Only sort those whose full
+    # grades differ, preserving vertex order among exact ties.
+    grade_at(word) = @inbounds ds[Int(word & id_mask) + 1]
+    if !iszero(shift)
+        first = 1
+        @inbounds while first < n
+            prefix = words[first] >>> id_bits
+            last = first
+            while last < n && words[last + 1] >>> id_bits == prefix
+                last += 1
+            end
+            if first < last
+                first_grade = grade_at(words[first])
+                for j in (first + 1):last
+                    isequal(grade_at(words[j]), first_grade) && continue
+                    sort!(view(words, first:last); by=grade_at, rev=true, alg=Base.Sort.MergeSort)
+                    break
+                end
+            end
+            first = last + 1
+        end
+    end
+    @inbounds @simd for i in eachindex(words)
+        words[i] = (words[i] & id_mask) + 1
+    end
+    return reinterpret(Int, words)
 end

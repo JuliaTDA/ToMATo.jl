@@ -5,6 +5,9 @@ Notable changes to ToMATo are recorded here.
 ## Unreleased
 
 - Use union-find for cluster merges and keep the live peak at multiway saddles.
+- Scan upper neighbors without allocating filtered lists and defer creation of
+  merge records. Large floating-point inputs use packed density keys with
+  exact ordering when prefixes collide.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua

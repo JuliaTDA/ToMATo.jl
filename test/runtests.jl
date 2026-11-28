@@ -74,6 +74,35 @@ Aqua.test_all(ToMATo)
     end
 end
 
+@testset "Anchor ordering for signed zero densities" begin
+    X = EuclideanSpace([[Float64(i)] for i in 1:3])
+    g = SimpleGraph(3)
+    add_edge!(g, 1, 3)
+    add_edge!(g, 2, 3)
+    clusters, modes = tomato(X, g, [-0.0, 0.0, -1.0], 0.0)
+    @test clusters == [2, 1, 1]
+    @test isequal(modes, Dict(1 => [-0.0, Inf], 2 => [0.0, Inf]))
+end
+
+@testset "Packed density order with exact ties and close grades" begin
+    for T in (Float32, Float64)
+        values = repeat(T[one(T), nextfloat(one(T)), -zero(T), zero(T),
+                          floatmax(T), -floatmax(T), one(T)], 600)
+        @test ToMATo._tomato_density_order(values) == sortperm(values; rev=true)
+        values[3] = T(NaN)
+        @test ToMATo._tomato_density_order(values) == sortperm(values; rev=true)
+    end
+end
+
+@testset "Prominence cutoff is evaluated only for competing peaks" begin
+    X = EuclideanSpace([[1.0], [2.0]])
+    g = SimpleGraph(2)
+    add_edge!(g, 1, 2)
+    high = typemax(Int) - 1
+    clusters, _ = tomato(X, g, [(high - 1) // 1, high // 1], high // 1)
+    @test clusters == [1, 1]
+end
+
 @testset "Multiway saddles and tied peaks" begin
     X = EuclideanSpace([[Float64(i)] for i in 1:7])
     g = SimpleGraph(7)
