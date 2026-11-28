@@ -243,3 +243,27 @@ end
     @test_throws ArgumentError prepare_tomato(g, fill(Inf, 6))
     @test_throws DimensionMismatch prepare_tomato(g, Float64[])
 end
+
+@testset "Prepared cuts directly from points" begin
+    rng = MersenneTwister(412819)
+    for (T, dim, n) in ((Float64, 2, 1300), (Float64, 3, 1300),
+                        (Float32, 2, 1300), (Float64, 4, 1300), (Float64, 2, 50))
+        points = rand(rng, T, dim, n)
+        points[:, 1] .= 0
+        points[:, 2] .= 0
+        points[1, 2] = T(0.125)
+        points[:, 3] .= points[:, 1]
+        X = EuclideanSpace(points)
+        for (radius, k) in ((T(0.093), 10), (T(0.015), 10), (T(0.125), 1))
+            graph, density = proximity_graph_and_density(X, radius; k)
+            prepared = prepare_tomato(X, radius; k)
+            transformed = prepare_tomato(X, radius; k, density_transform=d -> round.(d; digits=0))
+            expected = prepare_tomato(graph, density)
+            transformed_expected = prepare_tomato(graph, round.(density; digits=0))
+            for cutoff in (0.0, 2.0, 25.0, Inf)
+                @test isequal(tomato(prepared, cutoff), tomato(expected, cutoff))
+                @test isequal(tomato(transformed, cutoff), tomato(transformed_expected, cutoff))
+            end
+        end
+    end
+end

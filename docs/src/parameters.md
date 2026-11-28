@@ -73,7 +73,7 @@ The test is `min(peak₁, peak₂) < current_density + τ`; equality does not me
 
 `max_cluster_height=0` is the default. A surviving cluster with peak density **strictly less** than the floor receives label `0`; all such clusters share it. Arbitrary negative scores can therefore become background at the default floor. The floor changes labels after merging without rewriting birth/death entries.
 
-## Reusing the graph for several cuts
+## Reusing preparation for several cuts
 
 Prepare a graph and its finite Float32 or Float64 densities once when
 exploring several cutoffs. Prepared queries accept Int, Float32 and
@@ -90,6 +90,19 @@ tomato_labels!(labels, prepared, 0.3)
 
 Use `tomato` for peak birth and death records. Use `tomato_labels!` with
 the same label vector for successive partition queries.
+
+For a Euclidean point cloud and a radius, prepare directly from the
+coordinates. This uses the density conventions of
+[`proximity_graph_and_density`](@ref) and can store the radius neighbors
+more compactly during preparation.
+
+```julia
+prepared = prepare_tomato(X, 0.8; k=5)
+labels = tomato_labels(prepared, 0.2)
+```
+
+Pass `density_transform` to convert the density vector before computing
+the basin contacts. Express the cutoffs in the transformed density units.
 
 ## Plateaus and other edge cases
 

@@ -56,7 +56,7 @@ function _tomato_merges_impossible(ds, order, τ)
 end
 
 @inline function _tomato_anchor(adjacent, ds, density)
-    anchor = 0
+    anchor = zero(eltype(adjacent))
     tallest = density
     for j in adjacent
         grade = ds[j]

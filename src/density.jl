@@ -35,9 +35,13 @@ Pass the resulting graph and densities to
 [`tomato`](@ref).
 """
 function proximity_graph_and_density(X::EuclideanSpace, ϵ; k::Integer=10)
+    return _proximity_graph_and_density(X, ϵ, k, _proximity_grid_graph)
+end
+
+function _proximity_graph_and_density(X, ϵ, k, build_grid::B) where {B}
     @assert k > 0 "k must be a positive integer"
     n = length(X)
-    result = _proximity_radius_graph(X, ϵ) do graph, order, margin
+    result = _proximity_radius_graph(X, ϵ, build_grid) do graph, order, margin
         return graph, _radius_knn_density(X, graph, order, Int(min(n, k)), dist_euclidean, margin)
     end
     result === nothing || return result
@@ -57,10 +61,14 @@ function _radius_knn_density(X, graph, order, k, metric, margin)
 
     densities = Vector{Float64}(undef, n)
     jobs = min(nthreads(), n)
-    @threads for job in 1:jobs
-        first = div((job - 1) * n, jobs) + 1
-        last = div(job * n, jobs)
-        _radius_density_batch!(densities, X, graph, order, first:last, required, metric, margin)
+    if jobs == 1
+        _radius_density_batch!(densities, X, graph, order, 1:n, required, metric, margin)
+    else
+        @threads for job in 1:jobs
+            first = div((job - 1) * n, jobs) + 1
+            last = div(job * n, jobs)
+            _radius_density_batch!(densities, X, graph, order, first:last, required, metric, margin)
+        end
     end
     missing = findall(iszero, densities)
     if !isempty(missing)

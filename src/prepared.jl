@@ -26,6 +26,27 @@ Cuts use the same vertex order and strict prominence rule as the one-shot
 sweep.
 """
 function prepare_tomato(g::Graph, ds::Union{Vector{Float32},Vector{Float64}})
+    return _prepare_tomato(g, ds)
+end
+
+"""
+    prepare_tomato(X::EuclideanSpace, ϵ; k::Integer=10, density_transform=identity)
+
+Prepare repeated cuts directly from a Euclidean point cloud. The graph and
+density use the radius and neighbor conventions of
+[`proximity_graph_and_density`](@ref). The intermediate adjacency can use
+compact storage and is released after preparation.
+
+The optional `density_transform` receives the density vector and must return
+one finite Float32 or Float64 density per point in a vector. Cutoffs are
+expressed in the resulting density units.
+"""
+function prepare_tomato(X::EuclideanSpace, ϵ; k::Integer=10, density_transform=identity)
+    graph, density = _proximity_graph_and_density(X, ϵ, k, _proximity_compact_grid_graph)
+    return _prepare_tomato(graph, density_transform(density))
+end
+
+function _prepare_tomato(g, ds::Union{Vector{Float32},Vector{Float64}})
     nv(g) == length(ds) || throw(DimensionMismatch("one density is required per graph vertex"))
     all(isfinite, ds) || throw(ArgumentError("prepared cuts require finite densities"))
     index_type = length(ds) <= typemax(Int32) ? Int32 : Int

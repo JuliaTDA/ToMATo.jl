@@ -19,6 +19,9 @@ Notable changes to ToMATo are recorded here.
   when the cutoff is too small to merge any peaks.
 - Prepare basin contacts once for repeated prominence cuts. Return compact
   point labels or reuse a caller-owned label vector for repeated queries.
+- Prepare repeated cuts directly from a point cloud with compact radius
+  adjacency on eligible grids. Cache native code for common two- and
+  three-dimensional Float64 workflows.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua

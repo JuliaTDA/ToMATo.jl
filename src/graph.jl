@@ -40,9 +40,11 @@ function _proximity_ball_graph(X, ϵ, max_k_ball, min_k_ball, k_nn)
 end
 
 _proximity_radius_graph(X, radius) = _proximity_radius_graph((graph, order, margin) -> graph, X, radius)
-_proximity_radius_graph(f, X, radius) = nothing
+_proximity_radius_graph(f, X, radius) = _proximity_radius_graph(f, X, radius, _proximity_grid_graph)
+_proximity_radius_graph(f, X, radius, build_grid) = nothing
 
-function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Float64) where {F,D}
+function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Float64,
+                                 build_grid::B) where {F,D,B}
     n = length(X)
     1 <= D <= 4 && n >= 1024 || return nothing
     upper = sqrt(floatmax(Float64)) / 16
@@ -60,7 +62,7 @@ function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Flo
         # The extra margin covers rounding when assigning points to cells.
         grid = _proximity_grid(X, radius + 2 * margin)
         if grid !== nothing
-            graph = _proximity_grid_graph(n, grid, interior, abs2(radius + margin))
+            graph = build_grid(n, grid, interior, abs2(radius + margin))
             isnothing(graph) && return nothing
             return f(graph, grid.ids, margin)
         end
@@ -149,13 +151,18 @@ function _visit_proximity_pairs!(visit::F, grid, interior, exterior) where {F}
     return true
 end
 
-function _proximity_grid_graph(n, grid, interior, exterior)
+function _proximity_grid_degrees(n, grid, interior, exterior)
     degree = zeros(Int, n)
     complete = _visit_proximity_pairs!(grid, interior, exterior) do v, w
         @inbounds degree[v] += 1
         @inbounds degree[w] += 1
     end
-    complete || return nothing
+    return complete ? degree : nothing
+end
+
+function _proximity_grid_graph(n, grid, interior, exterior)
+    degree = _proximity_grid_degrees(n, grid, interior, exterior)
+    degree === nothing && return nothing
     edges = sum(degree) ÷ 2
     adjacency = [Vector{Int}(undef, d) for d in degree]
     _visit_proximity_pairs!(grid, interior, nothing) do v, w
@@ -163,6 +170,47 @@ function _proximity_grid_graph(n, grid, interior, exterior)
     end
     foreach(sort!, adjacency)
     return Graph(edges, adjacency)
+end
+
+# Temporary adjacency for algorithms that consume the graph and keep their own
+# results. The public radius-graph methods still return mutable SimpleGraphs.
+struct _CompactRadiusGraph
+    offsets::Vector{Int}
+    entries::Vector{Int32}
+end
+
+Graphs.nv(graph::_CompactRadiusGraph) = length(graph.offsets) - 1
+Graphs.ne(graph::_CompactRadiusGraph) = length(graph.entries) ÷ 2
+
+@inline function Graphs.neighbors(graph::_CompactRadiusGraph, v::Integer)
+    @inbounds first, stop = graph.offsets[v], graph.offsets[v + 1]
+    return @view graph.entries[first:(stop - 1)]
+end
+
+function _proximity_compact_grid_graph(n, grid, interior, exterior)
+    n <= typemax(Int32) || return _proximity_grid_graph(n, grid, interior, exterior)
+    next = _proximity_grid_degrees(n, grid, interior, exterior)
+    next === nothing && return nothing
+    offsets = Vector{Int}(undef, n + 1)
+    offsets[1] = 1
+    @inbounds for v in 1:n
+        offsets[v + 1] = offsets[v] + next[v]
+        next[v] = offsets[v]
+    end
+    entries = Vector{Int32}(undef, offsets[end] - 1)
+    _visit_proximity_pairs!(grid, interior, nothing) do v, w
+        @inbounds begin
+            entries[next[v]] = w
+            entries[next[w]] = v
+            next[v] += 1
+            next[w] += 1
+        end
+    end
+    graph = _CompactRadiusGraph(offsets, entries)
+    for v in 1:n
+        sort!(neighbors(graph, v))
+    end
+    return graph
 end
 
 function _proximity_edges(X, tree, radius, vertices, max_k_ball, min_k_ball, k_nn)
