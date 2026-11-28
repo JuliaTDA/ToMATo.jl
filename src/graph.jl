@@ -36,28 +36,124 @@ end
 
 _proximity_radius_graph(X, radius) = nothing
 
-@static if isdefined(NearestNeighbors, :inrange_pairs)
-    function _proximity_radius_graph(X::EuclideanSpace{D,Float64}, radius::Float64) where {D}
-        n = length(X)
-        1 <= D <= 4 && n >= 1024 || return nothing
-        upper = sqrt(floatmax(Float64)) / 16
-        sqrt(floatmin(Float64) / eps(Float64)) <= radius <= upper || return nothing
-        scale = maximum(point -> maximum(abs, point), X)
-        scale <= upper || return nothing
+function _proximity_radius_graph(X::EuclideanSpace{D,Float64}, radius::Float64) where {D}
+    n = length(X)
+    1 <= D <= 4 && n >= 1024 || return nothing
+    upper = sqrt(floatmax(Float64)) / 16
+    sqrt(floatmin(Float64) / eps(Float64)) <= radius <= upper || return nothing
+    scale = maximum(point -> maximum(abs, point), X)
+    scale <= upper || return nothing
 
-        # Allow for roundoff in the BallTree's enclosing spheres and the KD
-        # boxes. Verify that no edge is close enough to the cutoff to need the
-        # original per-vertex queries.
-        levels = Sys.WORD_SIZE - leading_zeros(n)
-        margin = 32 * levels * eps(Float64) * max(radius, scale)
-        margin < radius / 16 || return nothing
+    # Retain the original point queries for pairs close to the cutoff, where
+    # roundoff in enclosing spheres or axis-aligned boxes can affect inclusion.
+    levels = Sys.WORD_SIZE - leading_zeros(n)
+    margin = 32 * levels * eps(Float64) * max(radius, scale)
+    margin < radius / 16 || return nothing
+    interior = abs2(radius - margin)
+    if D == 2 || D == 3
+        # The extra margin covers rounding when assigning points to cells.
+        grid = _proximity_grid(X, radius + 2 * margin)
+        if grid !== nothing
+            return _proximity_grid_graph(n, grid, interior, abs2(radius + margin))
+        end
+    end
+    @static if isdefined(NearestNeighbors, :inrange_pairs)
         pairs = inrange_pairs(KDTree(X), radius + margin)
-        interior = abs2(radius - margin)
         @inbounds for (v, w) in pairs
             SqEuclidean()(X[v], X[w]) < interior || return nothing
         end
         return _proximity_adjacency(n, (pairs,), true)
     end
+    return nothing
+end
+
+function _proximity_grid(X, cell_width)
+    lo = first(X)
+    hi = lo
+    @inbounds for point in X
+        lo = min.(lo, point)
+        hi = max.(hi, point)
+    end
+    inverse_width = inv(cell_width)
+    widths = (hi .- lo) .* inverse_width
+    # Keep the dense index linear in the number of points even for sparse
+    # clouds with widely separated components.
+    budget = 4 * length(X)
+    all(width -> width < budget, widths) || return nothing
+    shape = floor.(Int, Tuple(widths)) .+ 1
+    cells = 1
+    for dimension in shape
+        dimension <= budget ÷ cells || return nothing
+        cells *= dimension
+    end
+    linear = LinearIndices(shape)
+    origin = lo
+    cell_id(point) = @inbounds linear[Tuple(floor.(Int, (point .- origin) .* inverse_width) .+ 1)...]
+    offsets = zeros(Int, cells + 1)
+    offsets[1] = 1
+    @inbounds for point in X
+        offsets[cell_id(point) + 1] += 1
+    end
+    cumsum!(offsets, offsets)
+    next = copy(offsets)
+    ids = Vector{Int}(undef, length(X))
+    points = similar(X)
+    @inbounds for (i, point) in pairs(X)
+        cell = cell_id(point)
+        position = next[cell]
+        ids[position] = i
+        points[position] = point
+        next[cell] += 1
+    end
+    return (; linear, offsets, ids, points)
+end
+
+function _visit_proximity_pairs!(visit::F, grid, interior, exterior) where {F}
+    (; linear, offsets, ids, points) = grid
+    shape = size(linear)
+    one_cell = CartesianIndex(map(_ -> 1, shape))
+    @inbounds for (cell, index) in enumerate(CartesianIndices(shape))
+        first = offsets[cell]
+        last = offsets[cell + 1] - 1
+        first <= last || continue
+        lower = CartesianIndex(map(max, Tuple(index - one_cell), Tuple(one_cell)))
+        upper = CartesianIndex(map(min, Tuple(index + one_cell), shape))
+        for neighbor in lower:upper
+            other = linear[neighbor]
+            other >= cell || continue
+            first_other = offsets[other]
+            last_other = offsets[other + 1] - 1
+            first_other <= last_other || continue
+            for i in first:last
+                start = other == cell ? i + 1 : first_other
+                for j in start:last_other
+                    distance = SqEuclidean()(points[i], points[j])
+                    if distance < interior
+                        visit(ids[i], ids[j])
+                    elseif exterior !== nothing && distance <= exterior
+                        return false
+                    end
+                end
+            end
+        end
+    end
+    return true
+end
+
+function _proximity_grid_graph(n, grid, interior, exterior)
+    degree = zeros(Int, n)
+    complete = _visit_proximity_pairs!(grid, interior, exterior) do v, w
+        @inbounds degree[v] += 1
+        @inbounds degree[w] += 1
+    end
+    complete || return nothing
+    edges = sum(degree) ÷ 2
+    adjacency = [Vector{Int}(undef, d) for d in degree]
+    _visit_proximity_pairs!(grid, interior, nothing) do v, w
+        _write_proximity_edge!(adjacency, degree, v, w)
+    end
+    foreach(sort!, adjacency)
+    return Graph(edges, adjacency)
 end
 
 function _proximity_edges(X, tree, radius, vertices, max_k_ball, min_k_ball, k_nn)
@@ -98,12 +194,7 @@ function _proximity_adjacency(n, edges, distinct::Bool=false)
     end
     adjacency = [Vector{Int}(undef, d) for d in degree]
     for batch in edges, (v, w) in batch
-        @inbounds begin
-            adjacency[v][degree[v]] = w
-            adjacency[w][degree[w]] = v
-            degree[v] -= 1
-            degree[w] -= 1
-        end
+        _write_proximity_edge!(adjacency, degree, v, w)
     end
     entries = 0
     for list in adjacency
@@ -125,4 +216,14 @@ function _proximity_adjacency(n, edges, distinct::Bool=false)
         entries += kept
     end
     return Graph(entries ÷ 2, adjacency)
+end
+
+@inline function _write_proximity_edge!(adjacency, degree, v, w)
+    @inbounds begin
+        adjacency[v][degree[v]] = w
+        adjacency[w][degree[w]] = v
+        degree[v] -= 1
+        degree[w] -= 1
+    end
+    return nothing
 end

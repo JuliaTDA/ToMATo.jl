@@ -11,6 +11,8 @@ Notable changes to ToMATo are recorded here.
 - Reuse the radius-query buffer and build proximity-graph adjacency lists in
   bulk. Large low-dimensional Float64 radius graphs can use a dual-tree
   search with fallback to the point queries near the radius cutoff.
+- Count and fill the adjacency lists in two passes over a bounded spatial
+  grid for large two- and three-dimensional radius graphs.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua
