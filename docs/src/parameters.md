@@ -27,7 +27,17 @@ Scale or standardize features to reflect meaningful distances before estimating 
 
 ## Graph construction
 
-[`proximity_graph`](@ref) accepts `EuclideanSpace` and uses a Euclidean `BallTree`. The optional density distance `d` does **not** change the graph metric. For another adjacency model, construct a `Graphs.SimpleGraph` yourself and pass it to `tomato`.
+[`proximity_graph`](@ref) accepts `EuclideanSpace` and searches with the Euclidean metric. For another adjacency model, construct a `Graphs.SimpleGraph` yourself and pass it to `tomato`.
+
+When the graph uses a radius without truncation or k-nearest-neighbor fallback,
+[`proximity_graph_and_density`](@ref) computes the graph and Euclidean density
+together. It reuses the radius neighbors of points with enough neighbors to
+determine the density.
+
+```julia
+graph, densities = proximity_graph_and_density(X, 0.8; k=5)
+labels, modes = tomato(X, graph, densities)
+```
 
 | Argument | Default | Implementation behavior |
 | :--- | :--- | :--- |

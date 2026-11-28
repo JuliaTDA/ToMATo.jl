@@ -13,6 +13,8 @@ Notable changes to ToMATo are recorded here.
   search with fallback to the point queries near the radius cutoff.
 - Count and fill the adjacency lists in two passes over a bounded spatial
   grid for large two- and three-dimensional radius graphs.
+- Compute a radius graph and Euclidean k-nearest-neighbor densities together
+  with `proximity_graph_and_density`, reusing the radius neighbors.
 
 - Prepare the package for its first General registry release.
 - Add complete dependency compatibility bounds, an MIT license, and Aqua

@@ -2,12 +2,13 @@
 
 Imagine two hills connected by a saddle. As a water level moves down from the summits, each hill first appears as its own island. When the water reaches the saddle, the islands meet. ToMATo uses this picture to cluster data: hills are density peaks, a proximity graph supplies connections, and the height of a peak above its merge saddle measures its prominence.
 
-`ToMATo.jl` implements this density-based workflow for [JuliaTDA](https://github.com/JuliaTDA). It exposes three functions, and you can replace either the density estimate or the graph with your own inputs.
+`ToMATo.jl` implements this density-based workflow for [JuliaTDA](https://github.com/JuliaTDA). You can compute a radius graph and densities together or supply either input yourself.
 
 | Step | Function | Output |
 | :--- | :--- | :--- |
 | Estimate local density | [`knn_density`](@ref) | One numeric value per point |
 | Decide which points can meet | [`proximity_graph`](@ref) | An undirected graph on point IDs |
+| Share a radius search with density estimation | [`proximity_graph_and_density`](@ref) | An uncapped radius graph and Euclidean k-nearest-neighbor densities |
 | Merge modes below a prominence threshold | [`tomato`](@ref) | Point labels and a peak birth/death dictionary |
 
 Start with the [worked tutorial](tutorial.md), then read [parameters and interpretation](parameters.md). The [API reference](api.md) retains source docstrings; the guides clarify implementation details that matter when interpreting results.

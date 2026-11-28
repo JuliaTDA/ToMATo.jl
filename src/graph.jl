@@ -18,6 +18,11 @@ function proximity_graph(X::EuclideanSpace, ϵ; max_k_ball=5, min_k_ball=1, k_nn
         graph = _proximity_radius_graph(X, ϵ)
         isnothing(graph) || return graph
     end
+    return _proximity_ball_graph(X, ϵ, max_k_ball, min_k_ball, k_nn)
+end
+
+function _proximity_ball_graph(X, ϵ, max_k_ball, min_k_ball, k_nn)
+    n = length(X)
     bt = BallTree(X)
 
     jobs = min(nthreads(), max(1, n))
@@ -34,9 +39,10 @@ function proximity_graph(X::EuclideanSpace, ϵ; max_k_ball=5, min_k_ball=1, k_nn
     return _proximity_adjacency(n, edges)
 end
 
-_proximity_radius_graph(X, radius) = nothing
+_proximity_radius_graph(X, radius) = _proximity_radius_graph((graph, order, margin) -> graph, X, radius)
+_proximity_radius_graph(f, X, radius) = nothing
 
-function _proximity_radius_graph(X::EuclideanSpace{D,Float64}, radius::Float64) where {D}
+function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Float64) where {F,D}
     n = length(X)
     1 <= D <= 4 && n >= 1024 || return nothing
     upper = sqrt(floatmax(Float64)) / 16
@@ -54,7 +60,9 @@ function _proximity_radius_graph(X::EuclideanSpace{D,Float64}, radius::Float64) 
         # The extra margin covers rounding when assigning points to cells.
         grid = _proximity_grid(X, radius + 2 * margin)
         if grid !== nothing
-            return _proximity_grid_graph(n, grid, interior, abs2(radius + margin))
+            graph = _proximity_grid_graph(n, grid, interior, abs2(radius + margin))
+            isnothing(graph) && return nothing
+            return f(graph, grid.ids, margin)
         end
     end
     @static if isdefined(NearestNeighbors, :inrange_pairs)
@@ -62,7 +70,8 @@ function _proximity_radius_graph(X::EuclideanSpace{D,Float64}, radius::Float64) 
         @inbounds for (v, w) in pairs
             SqEuclidean()(X[v], X[w]) < interior || return nothing
         end
-        return _proximity_adjacency(n, (pairs,), true)
+        graph = _proximity_adjacency(n, (pairs,), true)
+        return f(graph, Base.OneTo(n), margin)
     end
     return nothing
 end

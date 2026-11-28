@@ -110,6 +110,40 @@ end
     end
 end
 
+@testset "Radius graph with shared density queries" begin
+    rng = MersenneTwister(690221)
+    for T in (Float32, Float64), dims in (2, 3)
+        data = rand(rng, T, dims, 1200)
+        data[:, 2] .= data[:, 1]
+        X = EuclideanSpace(data)
+        for (radius, k) in ((T(0.16), 10), (T(0.025), 10), (T(0.16), 1), (T(0.16), 65),
+                            (ToMATo.dist_euclidean(X[1], X[4]), 4))
+            graph, density = proximity_graph_and_density(X, radius; k)
+            @test graph == proximity_graph(X, radius; min_k_ball=0, max_k_ball=length(X))
+            @test isequal(density, knn_density(X; k))
+        end
+        @test_throws AssertionError proximity_graph_and_density(X, T(0.15); k=0)
+    end
+    points = NTuple{2,Float64}[]
+    for i in 1:10, j in 1:10
+        center = (0.05i, 0.05j)
+        push!(points, center)
+        for spoke in 1:24
+            s, c = sincospi(2spoke / 24)
+            push!(points, (center[1] + 0.003c, center[2] + 0.003s))
+        end
+    end
+    X = EuclideanSpace(reduce(hcat, collect.(points)))
+    for k in (2, 8, 10)
+        graph, density = proximity_graph_and_density(X, 0.021; k)
+        expected_graph = proximity_graph(X, 0.021; min_k_ball=0, max_k_ball=length(X))
+        expected_density = knn_density(X; k)
+        @test graph == expected_graph
+        @test isequal(density, expected_density)
+        @test tomato(X, graph, density, 10.0) == tomato(X, expected_graph, expected_density, 10.0)
+    end
+end
+
 @testset "Anchor ordering for signed zero densities" begin
     X = EuclideanSpace([[Float64(i)] for i in 1:3])
     g = SimpleGraph(3)
