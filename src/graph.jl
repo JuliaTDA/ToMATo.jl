@@ -193,46 +193,52 @@ end
 
 function _proximity_ordered_grid_graph(n, grid, interior, exterior)
     (; linear, offsets, ids, points) = grid
-    shape = size(linear)
-    one_cell = CartesianIndex(1, 1)
+    nx, ny = size(linear)
     starts = Vector{Int}(undef, n + 1)
     positions = Vector{Int32}(undef, n)
     entries = Int32[]
     sizehint!(entries, 20 * n)
-    @inbounds for (cell, index) in enumerate(CartesianIndices(shape))
+    @inbounds for (cell, index) in enumerate(CartesianIndices(linear))
         first = offsets[cell]
         last = offsets[cell + 1] - 1
         first <= last || continue
-        lower = CartesianIndex(map(max, Tuple(index - one_cell), Tuple(one_cell)))
-        upper = CartesianIndex(map(min, Tuple(index + one_cell), shape))
+        x, y = Tuple(index)
+        left, right = max(1, x - 1), min(nx, x + 1)
+        rows = max(1, y - 1):min(ny, y + 1)
+        capacity = sum(rows) do row
+            start, stop = _proximity_grid_row_bounds(offsets, nx, row, left, right)
+            return stop - start + 1
+        end
         for i in first:last
             positions[ids[i]] = i
             point = points[i]
-            starts[i] = length(entries) + 1
-            for neighbor in lower:upper
-                other = linear[neighbor]
-                first_other = offsets[other]
-                last_other = offsets[other + 1] - 1
-                first_other <= last_other || continue
-                # Reserve the whole cell's candidate range. Only advance
-                # the cursor for a qualifying vertex, then trim the rest.
-                cursor = length(entries)
-                resize!(entries, cursor + last_other - first_other + 1)
-                ambiguous = false
+            cursor = length(entries)
+            starts[i] = cursor + 1
+            # Consecutive cells along x occupy one interval of points.
+            # Reserve the candidate capacity once for all three grid rows.
+            resize!(entries, cursor + capacity)
+            ambiguous = false
+            for row in rows
+                first_other, last_other = _proximity_grid_row_bounds(offsets, nx, row, left, right)
                 for j in first_other:last_other
                     distance = SqEuclidean()(point, points[j])
                     entries[cursor + 1] = ids[j]
                     cursor += (i != j) & (distance < interior)
                     ambiguous |= (interior <= distance) & (distance <= exterior)
                 end
-                ambiguous && return nothing
-                resize!(entries, cursor)
             end
-            sort!(@view entries[starts[i]:length(entries)])
+            ambiguous && return nothing
+            resize!(entries, cursor)
+            sort!(@view entries[starts[i]:cursor])
         end
     end
     starts[end] = length(entries) + 1
     return _CompactRadiusGraph(starts, entries, positions)
+end
+
+@inline function _proximity_grid_row_bounds(offsets, width, row, left, right)
+    first = (row - 1) * width
+    return @inbounds offsets[first + left], offsets[first + right + 1] - 1
 end
 
 function _proximity_compact_grid_graph(n, grid, interior, exterior)
