@@ -43,14 +43,60 @@ expressed in the resulting density units.
 """
 function prepare_tomato(X::EuclideanSpace, ϵ; k::Integer=10, density_transform=identity)
     graph, density = _proximity_graph_and_density(X, ϵ, k, _proximity_compact_grid_graph)
-    return _prepare_tomato(graph, density_transform(density))
+    return _prepare_tomato_cloud(graph, density_transform(density))
+end
+
+function _check_prepared_densities(g, ds)
+    nv(g) == length(ds) || throw(DimensionMismatch("one density is required per graph vertex"))
+    all(isfinite, ds) || throw(ArgumentError("prepared cuts require finite densities"))
+    return nothing
 end
 
 function _prepare_tomato(g, ds::Union{Vector{Float32},Vector{Float64}})
-    nv(g) == length(ds) || throw(DimensionMismatch("one density is required per graph vertex"))
-    all(isfinite, ds) || throw(ArgumentError("prepared cuts require finite densities"))
+    _check_prepared_densities(g, ds)
     index_type = length(ds) <= typemax(Int32) ? Int32 : Int
     return _prepare_tomato(g, ds, index_type)
+end
+
+_prepare_tomato_cloud(g, ds) = _prepare_tomato(g, ds)
+
+function _prepare_tomato_cloud(g::_CompactRadiusGraph{Vector{Int32}},
+                               ds::Union{Vector{Float32},Vector{Float64}})
+    _check_prepared_densities(g, ds)
+    anchors = _orient_tomato_rows!(g, ds)
+    spatial_graph = _CompactRadiusGraph(g.offsets, g.entries)
+    return _prepare_tomato(spatial_graph, ds, Int32, anchors, g.positions)
+end
+
+function _orient_tomato_rows!(graph, ds)
+    (; offsets, entries, positions) = graph
+    grades = similar(ds)
+    anchors = zeros(Int32, length(ds))
+    @inbounds for v in eachindex(ds)
+        grades[positions[v]] = ds[v]
+    end
+    # Each edge is needed only from the lower of its two vertices. Compact
+    # the temporary adjacency in place, preserving each row's neighbor order.
+    cursor = first = 1
+    @inbounds for i in eachindex(grades)
+        stop = offsets[i + 1]
+        density = tallest = grades[i]
+        for slot in first:(stop - 1)
+            j = positions[entries[slot]]
+            grade = grades[j]
+            grade > density || continue
+            entries[cursor] = j
+            cursor += 1
+            if isless(tallest, grade)
+                tallest = grade
+                anchors[i] = j
+            end
+        end
+        first = stop
+        offsets[i + 1] = cursor
+    end
+    resize!(entries, cursor - 1)
+    return anchors
 end
 
 @inline function _tomato_contact_key(a::Int32, b::Int32)
@@ -60,19 +106,20 @@ end
 
 @inline _tomato_contact_key(a, b) = minmax(a, b)
 
-function _prepare_tomato(g, ds::Vector{T}, ::Type{I}) where {T,I}
+function _prepare_tomato(g, ds::Vector{T}, ::Type{I}, anchors=nothing, positions=nothing) where {T,I}
     basins = Vector{I}(undef, length(ds))
     peaks = Int[]
     heights = T[]
     contacts = _TomatoContact{I,T}[]
     contact_bounds = T[]
     seen = Set{typeof(_tomato_contact_key(zero(I), zero(I)))}()
-    for i in _tomato_density_order(ds)
+    for v in _tomato_density_order(ds)
+        i = positions === nothing ? v : positions[v]
         adjacent = neighbors(g, i)
-        density = ds[i]
-        anchor, _ = _tomato_anchor(adjacent, ds, density)
+        density = ds[v]
+        anchor = anchors === nothing ? first(_tomato_anchor(adjacent, ds, density)) : anchors[i]
         if iszero(anchor)
-            push!(peaks, i)
+            push!(peaks, v)
             push!(heights, density)
             basins[i] = I(length(peaks))
             continue
@@ -82,7 +129,7 @@ function _prepare_tomato(g, ds::Vector{T}, ::Type{I}) where {T,I}
         basins[i] = basin
         previous = basin
         for j in adjacent
-            ds[j] > density || continue
+            (anchors !== nothing || ds[j] > density) || continue
             other = basins[j]
             other == basin && continue
             other == previous && continue
@@ -102,6 +149,7 @@ function _prepare_tomato(g, ds::Vector{T}, ::Type{I}) where {T,I}
             push!(contacts, _TomatoContact(basin, other, density))
         end
     end
+    positions === nothing || (basins = basins[positions])
     first_vertices = nothing
     if any(i -> isequal(heights[i - 1], heights[i]), 2:length(heights))
         first_vertices = fill(typemax(Int), length(peaks))

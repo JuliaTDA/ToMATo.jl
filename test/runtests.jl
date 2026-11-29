@@ -299,3 +299,26 @@ end
         end
     end
 end
+
+@testset "Oriented spatial rows preserve prepared cuts" begin
+    X = EuclideanSpace(rand(MersenneTwister(211479), Float64, 2, 131_072))
+    radius = 0.0069
+    graph, density = proximity_graph_and_density(X, radius; k=10)
+    compact, _ = ToMATo._proximity_graph_and_density(
+        X, radius, 10, ToMATo._proximity_compact_grid_graph,
+    )
+    @test compact.positions !== nothing
+    for T in (Float32, Float64)
+        function rounded_grades(ds)
+            result = T.(round.(ds ./ 100))
+            result[1:71:end] .= -zero(T)
+            result[2:71:end] .= zero(T)
+            return result
+        end
+        prepared = prepare_tomato(X, radius; density_transform=rounded_grades)
+        expected = prepare_tomato(graph, rounded_grades(density))
+        for cutoff in (0f0, 1, 2.5, Inf)
+            @test isequal(tomato(prepared, cutoff), tomato(expected, cutoff))
+        end
+    end
+end
