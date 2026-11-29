@@ -8,8 +8,7 @@ Topological mode-seeking clustering for [JuliaTDA](https://github.com/JuliaTDA):
 [![A density terrain, the number of clusters per threshold, and two partitions.](docs/src/assets/prominence-terrain.png)](docs/src/prominence_terrain.md)
 
 [Explore which peaks survive a prominence cut](docs/src/prominence_terrain.md).
-The example prepares one graph, compares partitions and reuses a buffer while
-scanning cutoffs.
+The example compares several cutoffs on one fixed graph and density surface.
 
 ## Installation
 
