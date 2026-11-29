@@ -4,6 +4,11 @@ Imagine two hills connected by a saddle. As a water level moves down from the su
 
 `ToMATo.jl` implements this density-based workflow for [JuliaTDA](https://github.com/JuliaTDA). You can compute a radius graph and densities together or supply either input yourself.
 
+[![Three density peaks and two prominence cuts on the same terrain.](assets/prominence-terrain.png)](prominence_terrain.md)
+
+[Explore the density terrain](prominence_terrain.md) to see which basins merge
+and how to scan several thresholds on one prepared graph.
+
 | Step | Function | Output |
 | :--- | :--- | :--- |
 | Estimate local density | [`knn_density`](@ref) | One numeric value per point |
@@ -12,7 +17,7 @@ Imagine two hills connected by a saddle. As a water level moves down from the su
 | Merge modes below a prominence threshold | [`tomato`](@ref) | Point labels and a peak birth/death dictionary |
 | Reuse the same graph across many thresholds | [`prepare_tomato`](@ref) | Prepared basins and saddle contacts |
 
-Start with the [worked tutorial](tutorial.md), then read [parameters and interpretation](parameters.md). The [API reference](api.md) retains source docstrings; the guides clarify implementation details that matter when interpreting results.
+Work through the [five-point saddle](tutorial.md) to understand an individual merge. Use [parameters and interpretation](parameters.md) to diagnose graph and density choices. The [API reference](api.md) retains source docstrings; the guides clarify implementation details that matter when interpreting results.
 
 ## Installation
 

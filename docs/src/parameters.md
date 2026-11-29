@@ -89,7 +89,8 @@ tomato_labels!(labels, prepared, 0.3)
 ```
 
 Use `tomato` for peak birth and death records. Use `tomato_labels!` with
-the same label vector for successive partition queries.
+the same label vector for successive partition queries. The
+[density-terrain example](prominence_terrain.md) shows this on one fixed graph.
 
 For a Euclidean point cloud and a radius, prepare directly from the
 coordinates. This uses the density conventions of
@@ -147,4 +148,9 @@ labels
 | Label numbers change after an edit | Labels rank peak densities; compare membership |
 | Finite prominences disappear | Finite-threshold runs record accepted merges only |
 
-The density estimator evaluates pointwise distances through MetricSpaces and can require quadratic work. A BallTree accelerates graph queries, but dense radius searches can still collect many neighbours before truncation. Each accepted `tomato` merge replaces labels across the full assignment vector. Explore on a representative subset, then measure memory and elapsed time before scaling up.
+The distance and graph costs depend on the metric, radius and search path.
+A BallTree accelerates the general Euclidean radius query, and the uncapped
+path can use a spatial grid. Dense radius graphs still need space for their
+edges. The one-shot algorithm tracks basin merges with union-find and writes
+labels at the end. Prepared cuts reuse the basins and contacts. Explore on a
+representative subset, then measure memory and elapsed time before scaling up.
