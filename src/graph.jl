@@ -174,21 +174,75 @@ end
 
 # Temporary adjacency for algorithms that consume the graph and keep their own
 # results. The public radius-graph methods still return mutable SimpleGraphs.
-struct _CompactRadiusGraph
+struct _CompactRadiusGraph{P}
     offsets::Vector{Int}
     entries::Vector{Int32}
+    positions::P
 end
+
+_CompactRadiusGraph(offsets, entries) = _CompactRadiusGraph(offsets, entries, nothing)
 
 Graphs.nv(graph::_CompactRadiusGraph) = length(graph.offsets) - 1
 Graphs.ne(graph::_CompactRadiusGraph) = length(graph.entries) ÷ 2
 
 @inline function Graphs.neighbors(graph::_CompactRadiusGraph, v::Integer)
-    @inbounds first, stop = graph.offsets[v], graph.offsets[v + 1]
+    @inbounds position = graph.positions === nothing ? v : Int(graph.positions[v])
+    @inbounds first, stop = graph.offsets[position], graph.offsets[position + 1]
     return @view graph.entries[first:(stop - 1)]
+end
+
+function _proximity_ordered_grid_graph(n, grid, interior, exterior)
+    (; linear, offsets, ids, points) = grid
+    shape = size(linear)
+    one_cell = CartesianIndex(1, 1)
+    starts = Vector{Int}(undef, n + 1)
+    positions = Vector{Int32}(undef, n)
+    entries = Int32[]
+    sizehint!(entries, 20 * n)
+    @inbounds for (cell, index) in enumerate(CartesianIndices(shape))
+        first = offsets[cell]
+        last = offsets[cell + 1] - 1
+        first <= last || continue
+        lower = CartesianIndex(map(max, Tuple(index - one_cell), Tuple(one_cell)))
+        upper = CartesianIndex(map(min, Tuple(index + one_cell), shape))
+        for i in first:last
+            positions[ids[i]] = i
+            point = points[i]
+            starts[i] = length(entries) + 1
+            for neighbor in lower:upper
+                other = linear[neighbor]
+                first_other = offsets[other]
+                last_other = offsets[other + 1] - 1
+                first_other <= last_other || continue
+                # Reserve the whole cell's candidate range. Only advance
+                # the cursor for a qualifying vertex, then trim the rest.
+                cursor = length(entries)
+                resize!(entries, cursor + last_other - first_other + 1)
+                ambiguous = false
+                for j in first_other:last_other
+                    distance = SqEuclidean()(point, points[j])
+                    entries[cursor + 1] = ids[j]
+                    cursor += (i != j) & (distance < interior)
+                    ambiguous |= (interior <= distance) & (distance <= exterior)
+                end
+                ambiguous && return nothing
+                resize!(entries, cursor)
+            end
+            sort!(@view entries[starts[i]:length(entries)])
+        end
+    end
+    starts[end] = length(entries) + 1
+    return _CompactRadiusGraph(starts, entries, positions)
 end
 
 function _proximity_compact_grid_graph(n, grid, interior, exterior)
     n <= typemax(Int32) || return _proximity_grid_graph(n, grid, interior, exterior)
+    # At moderate 2D occupancy, the directed pass replaces both traversals
+    # with spatial reads and contiguous writes, while preserving vertex IDs.
+    if ndims(grid.linear) == 2 && 131_072 <= n <= typemax(Int) ÷ 20 &&
+            4 <= n ÷ length(grid.linear) <= 8
+        return _proximity_ordered_grid_graph(n, grid, interior, exterior)
+    end
     next = _proximity_grid_degrees(n, grid, interior, exterior)
     next === nothing && return nothing
     offsets = Vector{Int}(undef, n + 1)

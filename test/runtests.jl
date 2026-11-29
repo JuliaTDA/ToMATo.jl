@@ -160,6 +160,22 @@ end
     end
 end
 
+@testset "Spatially ordered compact radius graph" begin
+    rng = MersenneTwister(192376)
+    X = EuclideanSpace(rand(rng, Float64, 2, 131_072))
+    radius = 0.00675
+    reference, densities = proximity_graph_and_density(X, radius; k=10)
+    graph = ToMATo._proximity_radius_graph(X, radius, ToMATo._proximity_compact_grid_graph) do graph, order, margin, grid
+        graph
+    end
+    @test graph.positions !== nothing
+    @test ne(graph) == ne(reference)
+    @test all(i -> ToMATo.neighbors(graph, i) == ToMATo.neighbors(reference, i), 1:length(X))
+    expected = prepare_tomato(reference, densities)
+    actual = prepare_tomato(X, radius; k=10)
+    @test isequal(tomato(actual, 10.0), tomato(expected, 10.0))
+end
+
 @testset "Anchor ordering for signed zero densities" begin
     X = EuclideanSpace([[Float64(i)] for i in 1:3])
     g = SimpleGraph(3)
