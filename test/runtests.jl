@@ -144,6 +144,22 @@ end
     end
 end
 
+@testset "Expanded radius grid certifies missing density ranks" begin
+    rng = MersenneTwister(813449)
+    for (dims, radius) in ((2, 0.019), (3, 0.068))
+        data = rand(rng, Float64, dims, 16_384)
+        data[:, 2] .= data[:, 1]
+        for isolated in (false, true)
+            isolated && (data[:, end] .= 2)
+            X = EuclideanSpace(data)
+            graph, density = proximity_graph_and_density(X, radius; k=10)
+            @test graph == proximity_graph(X, radius; min_k_ball=0, max_k_ball=length(X))
+            @test isequal(density, knn_density(X; k=10))
+            @test any(i -> length(ToMATo.neighbors(graph, i)) < 9, 1:length(X))
+        end
+    end
+end
+
 @testset "Anchor ordering for signed zero densities" begin
     X = EuclideanSpace([[Float64(i)] for i in 1:3])
     g = SimpleGraph(3)

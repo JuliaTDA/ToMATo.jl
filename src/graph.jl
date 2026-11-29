@@ -39,7 +39,7 @@ function _proximity_ball_graph(X, ϵ, max_k_ball, min_k_ball, k_nn)
     return _proximity_adjacency(n, edges)
 end
 
-_proximity_radius_graph(X, radius) = _proximity_radius_graph((graph, order, margin) -> graph, X, radius)
+_proximity_radius_graph(X, radius) = _proximity_radius_graph((graph, order, margin, grid) -> graph, X, radius)
 _proximity_radius_graph(f, X, radius) = _proximity_radius_graph(f, X, radius, _proximity_grid_graph)
 _proximity_radius_graph(f, X, radius, build_grid) = nothing
 
@@ -64,7 +64,7 @@ function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Flo
         if grid !== nothing
             graph = build_grid(n, grid, interior, abs2(radius + margin))
             isnothing(graph) && return nothing
-            return f(graph, grid.ids, margin)
+            return f(graph, grid.ids, margin, grid)
         end
     end
     @static if isdefined(NearestNeighbors, :inrange_pairs)
@@ -73,7 +73,7 @@ function _proximity_radius_graph(f::F, X::EuclideanSpace{D,Float64}, radius::Flo
             SqEuclidean()(X[v], X[w]) < interior || return nothing
         end
         graph = _proximity_adjacency(n, (pairs,), true)
-        return f(graph, Base.OneTo(n), margin)
+        return f(graph, Base.OneTo(n), margin, nothing)
     end
     return nothing
 end
@@ -116,7 +116,7 @@ function _proximity_grid(X, cell_width)
         points[position] = point
         next[cell] += 1
     end
-    return (; linear, offsets, ids, points)
+    return (; linear, offsets, ids, points, origin, inverse_width)
 end
 
 function _visit_proximity_pairs!(visit::F, grid, interior, exterior) where {F}

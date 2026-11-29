@@ -41,14 +41,14 @@ end
 function _proximity_graph_and_density(X, ϵ, k, build_grid::B) where {B}
     @assert k > 0 "k must be a positive integer"
     n = length(X)
-    result = _proximity_radius_graph(X, ϵ, build_grid) do graph, order, margin
-        return graph, _radius_knn_density(X, graph, order, Int(min(n, k)), dist_euclidean, margin)
+    result = _proximity_radius_graph(X, ϵ, build_grid) do graph, order, margin, grid
+        return graph, _radius_knn_density(X, graph, order, Int(min(n, k)), dist_euclidean, margin, grid, ϵ)
     end
     result === nothing || return result
     return _proximity_ball_graph(X, ϵ, n, 0, 3), knn_density(X; k)
 end
 
-function _radius_knn_density(X, graph, order, k, metric, margin)
+function _radius_knn_density(X, graph, order, k, metric, margin, grid=nothing, radius=0.0)
     @static if !isdefined(MetricSpaces, :_dtm_neighbor_distances!)
         return knn_density(X; k, d=metric)
     end
@@ -71,11 +71,60 @@ function _radius_knn_density(X, graph, order, k, metric, margin)
         end
     end
     missing = findall(iszero, densities)
+    if grid !== nothing && n >= 16_384 && 0 < length(missing) <= n ÷ 16
+        _complete_grid_densities!(densities, grid, required, metric, radius, margin)
+        filter!(v -> iszero(densities[v]), missing)
+    end
     if !isempty(missing)
         distances = distance_to_measure(X[missing], X; k, d=metric, backend=:indexed)
         densities[missing] = 1.0 ./ (distances .+ 1e-10)
     end
     return densities
+end
+
+function _grid_density_distances!(distances, grid, point, position, metric, radius, margin)
+    empty!(distances)
+    (; linear, offsets, points, origin, inverse_width) = grid
+    shape = size(linear)
+    # Include cells intersecting the search box, with room for rounding in
+    # both the point-to-cell calculation and the distance comparison.
+    reach = radius + 8 * margin
+    relative = point .- origin
+    lower = CartesianIndex(ntuple(d -> max(1, 1 + floor(Int,
+        (relative[d] - reach) * inverse_width)), length(shape)))
+    upper = CartesianIndex(ntuple(d -> min(shape[d], 1 + floor(Int,
+        (relative[d] + reach) * inverse_width)), length(shape)))
+    @inbounds for cell in lower:upper
+        i = linear[cell]
+        for j in offsets[i]:(offsets[i + 1] - 1)
+            position == j && continue
+            distance = MetricSpaces._dtm_neighbor_distance(metric, point, points[j])
+            distance <= radius && push!(distances, distance)
+        end
+    end
+    return length(distances)
+end
+
+function _complete_grid_densities!(densities, grid, required, metric, radius, margin)
+    (; ids, points) = grid
+    distances = Float64[]
+    @inbounds for position in eachindex(ids)
+        v = ids[position]
+        iszero(densities[v]) || continue
+        for bound in (1.5 * radius, 2.5 * radius)
+            count = _grid_density_distances!(distances, grid, points[position], position,
+                                             metric, bound, margin)
+            count >= required || continue
+            distance = _radius_kth_distance!(distances, count, required)
+            distance < bound - margin || continue
+            densities[v] = _radius_density_at_rank(distances, count, distance, margin)
+            break
+        end
+        # A remaining query needs the tree anyway. Leave the other misses
+        # to that same search and keep the ranks already certified here.
+        iszero(densities[v]) && return nothing
+    end
+    return nothing
 end
 
 function _radius_density_batch!(densities, X, graph, order, indices, required, metric, margin)
