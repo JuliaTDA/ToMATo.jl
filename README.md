@@ -5,6 +5,12 @@
 
 Topological mode-seeking clustering for [JuliaTDA](https://github.com/JuliaTDA): find density peaks, then merge peaks whose prominence is too small. A high peak separated by a deep valley can remain a cluster; a small bump on its hillside can disappear. The input neighbourhood graph determines which valleys the algorithm can cross.
 
+[![A density terrain, the number of clusters per threshold, and two partitions.](docs/src/assets/prominence-terrain.png)](docs/src/prominence_terrain.md)
+
+[Explore which peaks survive a prominence cut](docs/src/prominence_terrain.md).
+The example prepares one graph, compares partitions and reuses a buffer while
+scanning cutoffs.
+
 ## Installation
 
 The current packages are unregistered. In a new Julia project, resolve both together:

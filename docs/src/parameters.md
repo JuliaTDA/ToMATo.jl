@@ -107,3 +107,6 @@ labels
 | Finite prominences disappear | Finite-threshold runs record accepted merges only |
 
 The density estimator evaluates pointwise distances through MetricSpaces and can require quadratic work. A BallTree accelerates graph queries, but dense radius searches can still collect many neighbours before truncation. Each accepted `tomato` merge replaces labels across the full assignment vector. Explore on a representative subset, then measure memory and elapsed time before scaling up.
+
+See [Which peaks survive a prominence cut?](prominence_terrain.md) for a
+worked comparison at three thresholds on one fixed graph and density.

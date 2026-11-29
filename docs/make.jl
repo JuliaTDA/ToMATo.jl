@@ -18,6 +18,7 @@ makedocs(;
     ),
     pages = [
         "Home" => "index.md",
+        "Explore prominence cuts" => "prominence_terrain.md",
         "Worked tutorial" => "tutorial.md",
         "Parameters and interpretation" => "parameters.md",
         "API reference" => "api.md",
