@@ -17,17 +17,19 @@ end
 function render_prominence_terrain()
     (; xs, ys, X, densities) = prominence_terrain()
     graph = proximity_graph(X, 0.15; min_k_ball=0, max_k_ball=length(X))
+    prepared = prepare_tomato(graph, densities)
 
     levels = [0.05, 0.20]
-    partitions = [first(tomato(X, graph, densities, τ)) for τ in levels]
-    _, modes = tomato(X, graph, densities, Inf)
+    partitions = [tomato_labels(prepared, τ) for τ in levels]
+    _, modes = tomato(prepared)
     peak_ids = sort!(collect(keys(modes)); by=i -> densities[i], rev=true)
     prominences = [birth - death for (birth, death) in values(modes) if isfinite(death)]
 
     cutoffs = range(0.0, 0.78; length=121)
+    buffer = tomato_labels(prepared, first(cutoffs))
     counts = map(cutoffs) do τ
-        labels, _ = tomato(X, graph, densities, τ)
-        length(unique(labels))
+        tomato_labels!(buffer, prepared, τ)
+        length(unique(buffer))
     end
 
     fig = Figure(size=(1080, 690), backgroundcolor="#f6f1fa", fontsize=16)
