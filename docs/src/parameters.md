@@ -27,7 +27,17 @@ Scale or standardize features to reflect meaningful distances before estimating 
 
 ## Graph construction
 
-[`proximity_graph`](@ref) accepts `EuclideanSpace` and uses a Euclidean `BallTree`. The optional density distance `d` does **not** change the graph metric. For another adjacency model, construct a `Graphs.SimpleGraph` yourself and pass it to `tomato`.
+[`proximity_graph`](@ref) accepts `EuclideanSpace` and searches with the Euclidean metric. For another adjacency model, construct a `Graphs.SimpleGraph` yourself and pass it to `tomato`.
+
+When the graph uses a radius without truncation or k-nearest-neighbor fallback,
+[`proximity_graph_and_density`](@ref) computes the graph and Euclidean density
+together. It reuses the radius neighbors of points with enough neighbors to
+determine the density.
+
+```julia
+graph, densities = proximity_graph_and_density(X, 0.8; k=5)
+labels, modes = tomato(X, graph, densities)
+```
 
 | Argument | Default | Implementation behavior |
 | :--- | :--- | :--- |
@@ -62,6 +72,38 @@ The test is `min(peak₁, peak₂) < current_density + τ`; equality does not me
 `death=Inf` means **no merge recorded in that run**. It does not imply survival under every larger threshold. Obtain finite prominences from an `Inf` run by subtracting only entries with finite death, keeping survivors separate. `birth - Inf = -Inf` is not a negative prominence.
 
 `max_cluster_height=0` is the default. A surviving cluster with peak density **strictly less** than the floor receives label `0`; all such clusters share it. Arbitrary negative scores can therefore become background at the default floor. The floor changes labels after merging without rewriting birth/death entries.
+
+## Reusing preparation for several cuts
+
+Prepare a graph and its finite Float32 or Float64 densities once when
+exploring several cutoffs. Prepared queries accept Int, Float32 and
+Float64 cutoffs and follow the same rule as a single `tomato` call.
+The prepared result owns its basin and density data.
+
+```julia
+prepared = prepare_tomato(graph, densities)
+labels, diagram = tomato(prepared, 0.1)
+
+labels = tomato_labels(prepared, 0.2)
+tomato_labels!(labels, prepared, 0.3)
+```
+
+Use `tomato` for peak birth and death records. Use `tomato_labels!` with
+the same label vector for successive partition queries. The
+[density-terrain example](prominence_terrain.md) shows this on one fixed graph.
+
+For a Euclidean point cloud and a radius, prepare directly from the
+coordinates. This uses the density conventions of
+[`proximity_graph_and_density`](@ref) and can store the radius neighbors
+more compactly during preparation.
+
+```julia
+prepared = prepare_tomato(X, 0.8; k=5)
+labels = tomato_labels(prepared, 0.2)
+```
+
+Pass `density_transform` to convert the density vector before computing
+the basin contacts. Express the cutoffs in the transformed density units.
 
 ## Plateaus and other edge cases
 
@@ -106,7 +148,9 @@ labels
 | Label numbers change after an edit | Labels rank peak densities; compare membership |
 | Finite prominences disappear | Finite-threshold runs record accepted merges only |
 
-The density estimator evaluates pointwise distances through MetricSpaces and can require quadratic work. A BallTree accelerates graph queries, but dense radius searches can still collect many neighbours before truncation. Each accepted `tomato` merge replaces labels across the full assignment vector. Explore on a representative subset, then measure memory and elapsed time before scaling up.
-
-See [Which peaks survive a prominence cut?](prominence_terrain.md) for a
-worked comparison at three thresholds on one fixed graph and density.
+The distance and graph costs depend on the metric, radius and search path.
+A BallTree accelerates the general Euclidean radius query, and the uncapped
+path can use a spatial grid. Dense radius graphs still need space for their
+edges. The one-shot algorithm tracks basin merges with union-find and writes
+labels at the end. Prepared cuts reuse the basins and contacts. Explore on a
+representative subset, then measure memory and elapsed time before scaling up.
