@@ -191,13 +191,13 @@ Graphs.ne(graph::_CompactRadiusGraph) = length(graph.entries) ÷ 2
     return @view graph.entries[first:(stop - 1)]
 end
 
-function _proximity_ordered_grid_graph(n, grid, interior, exterior)
+function _proximity_ordered_grid_graph(n, grid, interior, exterior, ::Val{SORT}) where {SORT}
     (; linear, offsets, ids, points) = grid
     nx, ny = size(linear)
     starts = Vector{Int}(undef, n + 1)
     positions = Vector{Int32}(undef, n)
-    entries = Int32[]
-    sizehint!(entries, 20 * n)
+    entries = Vector{Int32}(undef, 20 * n)
+    cursor = 0
     @inbounds for (cell, index) in enumerate(CartesianIndices(linear))
         first = offsets[cell]
         last = offsets[cell + 1] - 1
@@ -212,11 +212,11 @@ function _proximity_ordered_grid_graph(n, grid, interior, exterior)
         for i in first:last
             positions[ids[i]] = i
             point = points[i]
-            cursor = length(entries)
             starts[i] = cursor + 1
             # Consecutive cells along x occupy one interval of points.
             # Reserve the candidate capacity once for all three grid rows.
-            resize!(entries, cursor + capacity)
+            needed = cursor + capacity
+            needed > length(entries) && resize!(entries, needed)
             ambiguous = false
             for row in rows
                 first_other, last_other = _proximity_grid_row_bounds(offsets, nx, row, left, right)
@@ -228,11 +228,11 @@ function _proximity_ordered_grid_graph(n, grid, interior, exterior)
                 end
             end
             ambiguous && return nothing
-            resize!(entries, cursor)
-            sort!(@view entries[starts[i]:cursor])
+            SORT && sort!(@view entries[starts[i]:cursor])
         end
     end
-    starts[end] = length(entries) + 1
+    resize!(entries, cursor)
+    starts[end] = cursor + 1
     return _CompactRadiusGraph(starts, entries, positions)
 end
 
@@ -241,13 +241,16 @@ end
     return @inbounds offsets[first + left], offsets[first + right + 1] - 1
 end
 
-function _proximity_compact_grid_graph(n, grid, interior, exterior)
+_proximity_prepared_grid_graph(n, grid, interior, exterior) =
+    _proximity_compact_grid_graph(n, grid, interior, exterior, Val(false))
+
+function _proximity_compact_grid_graph(n, grid, interior, exterior, order=Val(true))
     n <= typemax(Int32) || return _proximity_grid_graph(n, grid, interior, exterior)
     # At moderate 2D occupancy, the directed pass replaces both traversals
     # with spatial reads and contiguous writes, while preserving vertex IDs.
     if ndims(grid.linear) == 2 && 131_072 <= n <= typemax(Int) ÷ 20 &&
             4 <= n ÷ length(grid.linear) <= 8
-        return _proximity_ordered_grid_graph(n, grid, interior, exterior)
+        return _proximity_ordered_grid_graph(n, grid, interior, exterior, order)
     end
     next = _proximity_grid_degrees(n, grid, interior, exterior)
     next === nothing && return nothing

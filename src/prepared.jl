@@ -42,7 +42,7 @@ one finite Float32 or Float64 density per point in a vector. Cutoffs are
 expressed in the resulting density units.
 """
 function prepare_tomato(X::EuclideanSpace, ϵ; k::Integer=10, density_transform=identity)
-    graph, density = _proximity_graph_and_density(X, ϵ, k, _proximity_compact_grid_graph)
+    graph, density = _proximity_graph_and_density(X, ϵ, k, _proximity_prepared_grid_graph)
     return _prepare_tomato_cloud(graph, density_transform(density))
 end
 
@@ -75,18 +75,24 @@ function _orient_tomato_rows!(graph, ds)
     @inbounds for v in eachindex(ds)
         grades[positions[v]] = ds[v]
     end
-    # Each edge is needed only from the lower of its two vertices. Compact
-    # the temporary adjacency in place, preserving each row's neighbor order.
+    # Only the lower endpoint uses an edge. Sort the surviving neighbors by
+    # original vertex ID before choosing an anchor and storing spatial IDs.
     cursor = first = 1
     @inbounds for i in eachindex(grades)
         stop = offsets[i + 1]
+        row_start = cursor
         density = tallest = grades[i]
         for slot in first:(stop - 1)
-            j = positions[entries[slot]]
-            grade = grades[j]
-            grade > density || continue
-            entries[cursor] = j
+            v = entries[slot]
+            grades[positions[v]] > density || continue
+            entries[cursor] = v
             cursor += 1
+        end
+        sort!(@view entries[row_start:(cursor - 1)])
+        for slot in row_start:(cursor - 1)
+            j = positions[entries[slot]]
+            entries[slot] = j
+            grade = grades[j]
             if isless(tallest, grade)
                 tallest = grade
                 anchors[i] = j

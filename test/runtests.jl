@@ -174,6 +174,14 @@ end
     expected = prepare_tomato(reference, densities)
     actual = prepare_tomato(X, radius; k=10)
     @test isequal(tomato(actual, 10.0), tomato(expected, 10.0))
+
+    # Grow past the initial room without changing vertex order or radius edges.
+    radius = 0.0076
+    reference, densities = proximity_graph_and_density(X, radius; k=10)
+    @test ne(reference) > 10 * length(X)
+    expected = prepare_tomato(reference, densities)
+    actual = prepare_tomato(X, radius; k=10)
+    @test isequal(tomato(actual, 10.0), tomato(expected, 10.0))
 end
 
 @testset "Anchor ordering for signed zero densities" begin
