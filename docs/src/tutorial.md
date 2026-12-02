@@ -33,6 +33,15 @@ above_boundary, _ = tomato(X, g, ds, 3.1)
 
 This shows the strict boundary rule: a persistence equal to `τ` survives.
 
+```@example valley
+Base.include(@__MODULE__, joinpath(pkgdir(ToMATo), "docs", "tutorial_figures.jl")) # hide
+valley_figure(ds, (2, 3, 3.1), (labels, at_boundary, above_boundary)) # hide
+```
+
+*The path connects two peaks at density 1. The bracket marks the shorter
+peak's drop of 3. The lower rows follow the same point IDs through the three
+cuts: the two colors first collapse to one at `τ = 3.1`.*
+
 ## Inspect every eligible merge
 
 Run with the default `τ=Inf` to permit all eligible merges and obtain their saddle heights.
@@ -100,6 +109,15 @@ prominences = sort([
 prominences
 ```
 
+```@example cloud
+Base.include(@__MODULE__, joinpath(pkgdir(ToMATo), "docs", "tutorial_figures.jl")) # hide
+cloud_figure(points, g, ds, all_merged) # hide
+```
+
+*The same 24 observations appear in both panels. On the left, edges and
+estimated density show the input to ToMATo. On the right, two categorical
+colors remain even at `τ = Inf` because the graph has no bridge.*
+
 Compare cluster counts over a few candidate thresholds:
 
 ```@example cloud
@@ -122,6 +140,9 @@ with_background
 The second peak has height `4`, so its cluster receives label `0`. All clusters below the floor share that label even if they are disconnected. Positive labels need not be consecutive once background assignment is applied.
 
 ## Plot the result
+
+The figures above are generated from the tutorial data by the
+[documentation plotting code](https://github.com/JuliaTDA/ToMATo.jl/blob/main/docs/tutorial_figures.jl).
 
 The plotting package is optional and requires a Makie backend. Install it with the complete dependencies in the [TDAplots installation guide](https://JuliaTDA.github.io/TDAplots.jl/dev/). In an environment containing those packages:
 
