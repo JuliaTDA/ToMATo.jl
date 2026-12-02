@@ -1,7 +1,12 @@
 
 *.pdf
 *.json
+!docs/package.json
+!docs/package-lock.json
 .vscode/settings.json
 # Documenter build output and per-developer docs manifest (keep docs sources).
 docs/build/
 docs/Manifest.toml
+
+# VitePress dependencies
+docs/node_modules/

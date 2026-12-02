@@ -1,10 +1,16 @@
-# ToMATo.jl
+```@raw html
+---
+layout: home
+title: "ToMATo.jl"
+description: "Find density peaks, track where populations merge and compare prominence cuts on the same graph."
+landing: {"heading": "Cluster by density prominence", "summary": "Find density peaks, track where populations merge and compare prominence cuts on the same graph.", "actions": [{"text": "Start the guide", "link": "/tutorial.html"}, {"text": "API reference", "link": "/api.html"}], "figure": {"text": "Explore the density terrain", "link": "/prominence_terrain.html", "alt": "A terrain with three density peaks and two different choices of prominence cut."}, "guides": [{"text": "Five-point saddle", "link": "/tutorial.html", "detail": "Follow a single merge on a small graph."}, {"text": "Parameters and interpretation", "link": "/parameters.html", "detail": "Choose graph radius, density and prominence cutoffs."}, {"text": "API reference", "link": "/api.html", "detail": "Look up prepared graphs, cluster labels and plotting inputs."}]}
+---
+```
 
 Imagine two hills connected by a saddle. As a water level moves down from the summits, each hill first appears as its own island. When the water reaches the saddle, the islands meet. ToMATo uses this picture to cluster data: hills are density peaks, a proximity graph supplies connections, and the height of a peak above its merge saddle measures its prominence.
 
 `ToMATo.jl` implements this density-based workflow for [JuliaTDA](https://github.com/JuliaTDA). You can compute a radius graph and densities together or supply either input yourself.
 
-[![Three density peaks and two prominence cuts on the same terrain.](assets/prominence-terrain.png)](prominence_terrain.md)
 
 [Explore the density terrain](prominence_terrain.md) to see which basins merge
 and how to scan several thresholds on one prepared graph.

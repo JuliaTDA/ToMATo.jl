@@ -82,7 +82,7 @@ julia --project=docs docs/setup.jl
 julia --project=docs docs/make.jl
 ```
 
-Open `docs/build/index.html`. Publishing is opt-in through `JULIATDA_DOCS_DEPLOY=true`; the default command only builds locally. In a configured development environment, run tests with `julia --project=. -e 'using Pkg; Pkg.test()'`.
+Serve the generated site with `python3 -m http.server --directory docs/build/1`. Publishing is opt-in through `JULIATDA_DOCS_DEPLOY=true`; the default command only builds locally. In a configured development environment, run tests with `julia --project=. -e 'using Pkg; Pkg.test()'`.
 
 ## Reference and ecosystem
 

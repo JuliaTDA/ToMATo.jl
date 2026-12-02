@@ -8,7 +8,7 @@ larger one. Then scan the threshold without rebuilding the graph.
 
 ## Keep the graph and density fixed
 
-The [Julia script](assets/prominence-terrain.jl) samples a smooth sum of three
+The [Julia script](https://github.com/JuliaTDA/ToMATo.jl/blob/main/docs/src/assets/prominence-terrain.jl) samples a smooth sum of three
 bumps on a grid. To run the examples locally, download it and call
 `include("prominence-terrain.jl")` from the directory containing it. Treat the
 values as supplied density scores. The graph uses
